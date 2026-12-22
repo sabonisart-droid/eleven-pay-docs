@@ -549,6 +549,19 @@
             ],
             "title": "Expires At"
           },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For a Kaspi QR: the ready picture with the Kaspi logo, an SVG data URI for ``<img>``.",
+            "readOnly": true,
+            "title": "Image"
+          },
           "type": {
             "const": "qr",
             "default": "qr",
@@ -561,7 +574,8 @@
           }
         },
         "required": [
-          "value"
+          "value",
+          "image"
         ],
         "title": "QrActionResponse",
         "type": "object"
@@ -751,7 +765,7 @@
         "type": "object"
       },
       "WebsiteCashierQrResponse": {
-        "description": "Stable public view of one website-created Kaspi QR payment (ADR 0121).\n\n``qr`` is present ONLY while the QR exists at Kaspi and can still be paid: render ``qr.value``\nas a QR code on your own page. It is null while the QR is being created (poll this route) and\nagain once the payment is closed. ``status`` and the ``payment.succeeded`` webhook decide the\norder, never the payer's screen.",
+        "description": "Stable public view of one website-created Kaspi QR payment (ADR 0121).\n\n``qr`` is present ONLY while the QR exists at Kaspi and can still be paid: show ``qr.image``\n(a ready QR with the Kaspi logo) on your own page. It is null while the QR is being created\n(poll this route) and again once the payment is closed. ``status`` and the\n``payment.succeeded`` webhook decide the order, never the payer's screen.",
         "properties": {
           "amount": {
             "title": "Amount",
