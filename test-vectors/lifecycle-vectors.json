@@ -1,0 +1,402 @@
+{
+  "description": "Shared merchant-side lifecycle scenarios. The Python (python/lifecycle_runner.py) and Node.js (node/lifecycle-runner.mjs) adapters must behave identically on every step; python/test_parity.py also compares their full transcripts. Nothing here touches a network: A scripted answer may also carry 'retry_after' (the Retry-After header text), 'omit' (field names deleted from the invoice) or 'raw' (the exact response body text, for a body that is not an invoice object). Eleven Pay is a scripted transport, the secrets and keys are placeholders, and the references are made-up. 'Expiry' is the MERCHANT's own order deadline: Eleven Pay never expires or cancels a payment (OD-07).",
+  "step_kinds": {
+    "place_order": "order, amount; optional expect_error",
+    "start_payment": "order, phone, responses (scripted Eleven Pay answers for THIS step); expect {payer_step, replayed, reference} or expect_error",
+    "refresh": "order, responses; expect {outcome, payer_step} or expect_error",
+    "await": "order, responses, optional poll_deadline_seconds; expect like refresh",
+    "read_foreign": "reference; reads an invoice through the service's own client; expect_error",
+    "webhook": "order, event, sign (valid|wrong_secret|tampered|stale|missing), optional amount, reference, replay (label), label, signed_by, service; expect {status, outcome}",
+    "advance": "seconds on the shared clock",
+    "expire": "expect: the order ids expired now",
+    "assert": "order, optional status, fulfilments, review, invoice_state, reference, create_requests, distinct_keys"
+  },
+  "constants": {
+    "base_url": "https://eleven-pay.test/api",
+    "t0": 1790000000,
+    "services": {
+      "a": {"api_key": "ep_live_LIFECYCLE_A_PLACEHOLDER", "webhook_secret": "lifecycle-secret-a-public", "reference": "ep1_aaaaaaaaaaaaaaaaaaaaaaaaaa"},
+      "b": {"api_key": "ep_live_LIFECYCLE_B_PLACEHOLDER", "webhook_secret": "lifecycle-secret-b-public", "reference": "ep1_bbbbbbbbbbbbbbbbbbbbbbbbbb"}
+    },
+    "default_settings": {"order_ttl_seconds": 1800, "poll_deadline_seconds": 0.01, "late_payment_policy": "review"}
+  },
+  "scenarios": [
+    {
+      "name": "success_by_webhook",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "+7 700 123 45 67",
+         "responses": [{"status": 201, "invoice": {"invoice_state": "queued"}}],
+         "expect": {"payer_step": "sending_request", "replayed": false, "reference": "ref_a"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "sent", "payer_action": "approve_in_kaspi_app"}}],
+         "expect": {"outcome": "awaiting", "payer_step": "approve_in_kaspi"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": []},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "valid", "expect": {"status": 200, "outcome": "fulfilled"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"], "review": []},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": true}}],
+         "expect": {"outcome": "already_paid", "payer_step": "paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"], "create_requests": 1, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "success_by_polling_then_late_webhook",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "await", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": true}}],
+         "expect": {"outcome": "paid", "payer_step": "paid"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "valid", "expect": {"status": 200, "outcome": "already_paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"]}
+      ]
+    },
+    {
+      "name": "pending_unpaid_order_stays_unpaid",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "sent", "payer_action": "approve_in_kaspi_app"}}],
+         "expect": {"outcome": "awaiting", "payer_step": "approve_in_kaspi"}},
+        {"do": "await", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "sent", "payer_action": "approve_in_kaspi_app"}}],
+         "expect": {"outcome": "awaiting", "payer_step": "approve_in_kaspi"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": [], "create_requests": 1}
+      ]
+    },
+    {
+      "name": "succeeded_without_confirmed_settlement_is_not_acted_on",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": false}}],
+         "expect": {"outcome": "awaiting", "payer_step": "paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": []}
+      ]
+    },
+    {
+      "name": "duplicate_request_replays_one_payment",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}, "replayed": false}],
+         "expect": {"replayed": false, "reference": "ref_a"}},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 200, "invoice": {}, "replayed": true}],
+         "expect": {"replayed": true, "reference": "ref_a"}},
+        {"do": "assert", "order": "SHOP-1", "create_requests": 2, "distinct_keys": 1, "status": "awaiting_payment"}
+      ]
+    },
+    {
+      "name": "duplicate_webhook_never_fulfils_twice",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "label": "first", "sign": "valid", "expect": {"status": 200, "outcome": "fulfilled"}},
+        {"do": "webhook", "replay": "first", "sign": "valid", "expect": {"status": 200, "outcome": "duplicate"}},
+        {"do": "webhook", "replay": "first", "sign": "valid", "expect": {"status": 200, "outcome": "duplicate"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"], "review": []}
+      ]
+    },
+    {
+      "name": "invalid_signatures_change_nothing",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "wrong_secret", "expect": {"status": 401, "outcome": "signature_mismatch"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "tampered", "expect": {"status": 401, "outcome": "signature_mismatch"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "stale", "expect": {"status": 401, "outcome": "timestamp_out_of_tolerance"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "missing", "expect": {"status": 401, "outcome": "missing_header"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": []}
+      ]
+    },
+    {
+      "name": "definite_failure_refusal_pays_nothing",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 403, "error": "forbidden"}], "expect_error": "ApiError:403:forbidden"},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "create_requests": 1, "distinct_keys": 1},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {"invoice_state": "not_sent"}}], "expect": {"payer_step": "not_sent"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "not_sent"}}],
+         "expect": {"outcome": "not_sent", "payer_step": "not_sent"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "ambiguous_outcome_is_never_redispatched_with_a_new_key",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "unknown"}}],
+         "expect": {"outcome": "unconfirmed", "payer_step": "unconfirmed"}},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "unknown"}, "replayed": true}],
+         "expect": {"payer_step": "unconfirmed", "replayed": true, "reference": "ref_a"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "invoice_state": "unknown", "fulfilments": [], "create_requests": 2, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "local_expiry_blocks_new_attempts_and_cancels_nothing",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "place_order", "order": "SHOP-2", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "advance", "seconds": 1799},
+        {"do": "expire", "expect": []},
+        {"do": "advance", "seconds": 1},
+        {"do": "expire", "expect": ["SHOP-1", "SHOP-2"]},
+        {"do": "expire", "expect": []},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456", "responses": [], "expect_error": "OrderNotPayable:expired"},
+        {"do": "start_payment", "order": "NOPE", "phone": "7700123456", "responses": [], "expect_error": "OrderNotPayable:unknown_order"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"invoice_state": "sent", "payer_action": "approve_in_kaspi_app"}}],
+         "expect": {"outcome": "expired", "payer_step": "approve_in_kaspi"}},
+        {"do": "assert", "order": "SHOP-1", "status": "expired", "fulfilments": [], "create_requests": 1}
+      ]
+    },
+    {
+      "name": "late_settlement_is_recorded_for_review",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "advance", "seconds": 2000},
+        {"do": "expire", "expect": ["SHOP-1"]},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "label": "late", "sign": "valid", "expect": {"status": 200, "outcome": "late_payment"}},
+        {"do": "webhook", "replay": "late", "sign": "valid", "expect": {"status": 200, "outcome": "duplicate"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": true}}],
+         "expect": {"outcome": "late_payment", "payer_step": "paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "expired", "fulfilments": [], "review": ["late_payment_after_expiry", "late_payment_after_expiry"]}
+      ]
+    },
+    {
+      "name": "late_settlement_fulfils_when_the_policy_says_so",
+      "settings": {"late_payment_policy": "fulfil"},
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "advance", "seconds": 2000},
+        {"do": "expire", "expect": ["SHOP-1"]},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "label": "late", "sign": "valid", "expect": {"status": 200, "outcome": "fulfilled"}},
+        {"do": "webhook", "replay": "late", "sign": "valid", "expect": {"status": 200, "outcome": "duplicate"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"], "review": []}
+      ]
+    },
+    {
+      "name": "payment_before_the_deadline_wins_over_a_later_expiry",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "webhook", "order": "SHOP-1", "event": "evt_1", "sign": "valid", "expect": {"status": 200, "outcome": "fulfilled"}},
+        {"do": "advance", "seconds": 99999},
+        {"do": "expire", "expect": []},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"]}
+      ]
+    },
+    {
+      "name": "network_interruption_keeps_one_key_and_one_payment",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"transport_error": true}, {"transport_error": true}, {"status": 201, "invoice": {}}],
+         "expect": {"payer_step": "sending_request", "replayed": false}},
+        {"do": "assert", "order": "SHOP-1", "create_requests": 3, "distinct_keys": 1},
+        {"do": "place_order", "order": "SHOP-2", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-2", "phone": "7700123457",
+         "responses": [{"transport_error": true}, {"transport_error": true}, {"transport_error": true}, {"transport_error": true}],
+         "expect_error": "StartUncertain"},
+        {"do": "assert", "order": "SHOP-2", "status": "awaiting_payment", "invoice_state": "unknown", "create_requests": 4, "distinct_keys": 1},
+        {"do": "start_payment", "order": "SHOP-2", "phone": "7700123457",
+         "responses": [{"status": 200, "invoice": {"merchant_order_id": "SHOP-2", "reference": "ep1_cccccccccccccccccccccccccc"}, "replayed": true}],
+         "expect": {"replayed": true}},
+        {"do": "assert", "order": "SHOP-2", "create_requests": 5, "distinct_keys": 1},
+        {"do": "refresh", "order": "SHOP-1", "responses": [{"transport_error": true}], "expect_error": "TransportError"},
+        {"do": "await", "order": "SHOP-1", "poll_deadline_seconds": 600,
+         "responses": [{"transport_error": true}, {"transport_error": true},
+                       {"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": true}}],
+         "expect": {"outcome": "paid", "payer_step": "paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"]}
+      ]
+    },
+    {
+      "name": "retryable_statuses_reuse_the_same_key",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 500, "error": "internal_error"}, {"status": 503, "error": "unavailable"}, {"status": 201, "invoice": {}}],
+         "expect": {"payer_step": "sending_request"}},
+        {"do": "assert", "order": "SHOP-1", "create_requests": 3, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "tenant_isolation",
+      "steps": [
+        {"do": "place_order", "service": "a", "order": "SHOP-1", "amount": 1500},
+        {"do": "place_order", "service": "b", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "service": "a", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"reference": "ref_a"}},
+        {"do": "start_payment", "service": "b", "order": "SHOP-1", "phone": "7700123457",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"reference": "ref_b"}},
+        {"do": "read_foreign", "service": "b", "reference": "ref_a",
+         "responses": [{"status": 404, "error": "invoice_not_found"}], "expect_error": "ApiError:404:invoice_not_found"},
+        {"do": "webhook", "service": "a", "order": "SHOP-1", "event": "evt_a", "label": "a_event", "sign": "valid", "expect": {"status": 200, "outcome": "fulfilled"}},
+        {"do": "webhook", "service": "b", "replay": "a_event", "signed_by": "a", "sign": "valid", "expect": {"status": 401, "outcome": "signature_mismatch"}},
+        {"do": "assert", "service": "a", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"]},
+        {"do": "assert", "service": "b", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": []}
+      ]
+    },
+    {
+      "name": "reconciliation_mismatches_never_pay",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"merchant_order_id": "SHOP-2", "status": "succeeded", "settled": true}}],
+         "expect_error": "ReconciliationError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": true, "amount": "1.00"}}],
+         "expect": {"outcome": "needs_review", "payer_step": "paid"}},
+        {"do": "webhook", "order": "UNKNOWN-ORDER", "event": "evt_u", "sign": "valid", "expect": {"status": 200, "outcome": "needs_review"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": ["amount_or_currency_mismatch", "unknown_order"]}
+      ]
+    },
+    {
+      "name": "malformed_create_answer_is_uncertain_and_keeps_one_key",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {"status": "succeeded", "settled": "true"}}],
+         "expect_error": "StartUncertain"},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "invoice_state": "unknown", "reference": null, "fulfilments": [], "create_requests": 1, "distinct_keys": 1},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 200, "invoice": {}, "replayed": true}],
+         "expect": {"payer_step": "sending_request", "replayed": true, "reference": "ref_a"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "create_requests": 2, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "malformed_read_answer_is_never_read_as_a_payment",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": "false"}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": 1}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": ["succeeded"], "settled": true}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded"}, "omit": ["settled"]}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": true, "amount": 1500}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": true, "amount": "1500"}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "settled": true, "payer_action": 7}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"reference": "ep1_cccccccccccccccccccccccccc", "status": "succeeded", "settled": true}}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "raw": "[]"}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "raw": "this is not json"}],
+         "expect_error": "ResponseFormatError"},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": []},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 200, "invoice": {"status": "succeeded", "invoice_state": "sent", "settled": true}}],
+         "expect": {"outcome": "paid", "payer_step": "paid"}},
+        {"do": "assert", "order": "SHOP-1", "status": "paid", "fulfilments": ["SHOP-1"]}
+      ]
+    },
+    {
+      "name": "create_answer_for_another_order_is_not_attached",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {"merchant_order_id": "SHOP-2"}}],
+         "expect_error": "ReconciliationError"},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "reference": null, "fulfilments": [], "create_requests": 1}
+      ]
+    },
+    {
+      "name": "rate_limit_is_a_deferral_that_keeps_the_order_and_the_key",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 429, "error": "payer_rate_limited", "retry_after": "3600"}],
+         "expect_error": "StartDeferred", "expect": {"retry_at": "2026-09-21T15:13:20Z"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "reference": null, "fulfilments": [], "create_requests": 1, "distinct_keys": 1},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}],
+         "expect": {"payer_step": "sending_request", "reference": "ref_a"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "create_requests": 2, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "rate_limit_with_an_unusable_retry_after_is_still_a_clean_deferral",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 429, "error": "rate_limited", "retry_after": "soon"}],
+         "expect_error": "StartDeferred"},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 429, "error": "rate_limited"}],
+         "expect_error": "StartDeferred"},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "reference": null, "fulfilments": [], "create_requests": 2, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "rate_limit_after_a_lost_answer_is_an_unknown_outcome_not_a_deferral",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"transport_error": true}, {"status": 429, "error": "payer_rate_limited", "retry_after": "3600"}],
+         "expect_error": "StartUncertain", "expect": {"retry_at": "2026-09-21T15:13:20Z"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "invoice_state": "unknown", "fulfilments": [], "create_requests": 2, "distinct_keys": 1},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 200, "invoice": {}, "replayed": true}],
+         "expect": {"payer_step": "sending_request", "replayed": true, "reference": "ref_a"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "create_requests": 3, "distinct_keys": 1}
+      ]
+    },
+    {
+      "name": "a_rate_limited_read_never_pays_and_changes_nothing",
+      "steps": [
+        {"do": "place_order", "order": "SHOP-1", "amount": 1500},
+        {"do": "start_payment", "order": "SHOP-1", "phone": "7700123456",
+         "responses": [{"status": 201, "invoice": {}}], "expect": {"payer_step": "sending_request"}},
+        {"do": "refresh", "order": "SHOP-1",
+         "responses": [{"status": 429, "error": "rate_limited", "retry_after": "30"}],
+         "expect_error": "ApiError:429:rate_limited", "expect": {"retry_at": "2026-09-21T14:13:50Z"}},
+        {"do": "assert", "order": "SHOP-1", "status": "awaiting_payment", "fulfilments": [], "review": [], "create_requests": 1}
+      ]
+    }
+  ]
+}

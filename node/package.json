@@ -1,0 +1,12 @@
+{
+  "name": "eleven-pay-cashier-integration-example",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Server-side example for the Eleven Pay Merchant API (Kaspi Cashier invoices). No dependencies.",
+  "type": "module",
+  "engines": { "node": ">=18.13" },
+  "scripts": {
+    "test": "node --test",
+    "receiver": "node webhook-receiver.mjs"
+  }
+}

@@ -1,0 +1,243 @@
+{
+  "description": "Webhook verification vectors generated from the production signing code. Secrets are public test values, not credentials.",
+  "generated_by": "docs/developers/tools/generate_webhook_vectors.py",
+  "algorithm": "HMAC-SHA256(key=secret as UTF-8, message=\"<t>.\" + raw body), lowercase hex",
+  "tolerance_seconds": 300,
+  "reasons": [
+    "ok",
+    "missing_header",
+    "malformed_header",
+    "timestamp_out_of_tolerance",
+    "signature_mismatch"
+  ],
+  "cases": [
+    {
+      "name": "valid",
+      "description": "A normal delivery: one v1 signature, fresh timestamp.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "name": "valid_rotation_new_secret_configured",
+      "description": "During secret rotation the header carries the new then the previous signature; a receiver already on the NEW secret matches the first.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec,v1=3d06c412b2774da9249bdeb7a2bf7e1b6750a982665256f72351b2bb97fd7159",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "name": "valid_rotation_old_secret_configured",
+      "description": "The same header; a receiver still on the PREVIOUS secret matches the second.",
+      "secret": "vector-previous-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec,v1=3d06c412b2774da9249bdeb7a2bf7e1b6750a982665256f72351b2bb97fd7159",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "name": "valid_at_tolerance_edge",
+      "description": "Exactly 300 seconds old is still accepted.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999700,v1=3f16a8cca923a91688d6018f9bc3989e36265f958d3df1adff8867153da50adb",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "name": "valid_unknown_scheme_ignored",
+      "description": "An unknown signature scheme (v2) is ignored; a valid v1 still verifies.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v2=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": true,
+        "reason": "ok"
+      }
+    },
+    {
+      "name": "invalid_wrong_secret",
+      "description": "Signed with a different secret.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=a234b837ae5dbf6981decb3d32e6c3183f55278025e59357f252f83ded8ef321",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "signature_mismatch"
+      }
+    },
+    {
+      "name": "invalid_tampered_body",
+      "description": "The amount in the body was changed after signing.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "signature_mismatch"
+      }
+    },
+    {
+      "name": "invalid_reserialized_body",
+      "description": "The same JSON, re-serialized with spaces. The signature covers the RAW bytes, so a receiver that parses and re-encodes before verifying fails here.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\n  \"created_at\": \"2026-11-02T10:05:00Z\",\n  \"data\": {\n    \"payment\": {\n      \"amount\": \"1500.00\",\n      \"created_at\": \"2026-11-02T10:00:00Z\",\n      \"currency\": \"KZT\",\n      \"merchant_order_id\": \"SHOP-10432\",\n      \"reference\": \"ep1_vectorpaymentreferenceaaaa\",\n      \"status\": \"succeeded\"\n    }\n  },\n  \"id\": \"evt_vectoreventidaaaaaaaaaaaaa\",\n  \"schema_version\": 1,\n  \"type\": \"payment.succeeded\"\n}",
+      "expected": {
+        "valid": false,
+        "reason": "signature_mismatch"
+      }
+    },
+    {
+      "name": "invalid_stale_timestamp",
+      "description": "301 seconds old: outside the tolerance, even though the signature is genuine.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999699,v1=a4e5f85a60dac6f0f5ebe1f124ec31a0e93242418abb20fc60331055728a8ead",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "timestamp_out_of_tolerance"
+      }
+    },
+    {
+      "name": "invalid_future_timestamp",
+      "description": "A timestamp more than 300 seconds in the future.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1790000301,v1=2ef88cd74936edd0b048f86a4c078166fda706e11a9e8fa09377da34bc7338a5",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "timestamp_out_of_tolerance"
+      }
+    },
+    {
+      "name": "invalid_replayed_old_delivery",
+      "description": "A genuine delivery captured earlier and replayed an hour later.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789996400,v1=e97f8b6be52c02fcfa39e81d89731f8f34f3ac56ba64669c8cbdc95bebdfb31d",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "timestamp_out_of_tolerance"
+      }
+    },
+    {
+      "name": "invalid_missing_header",
+      "description": "No X-ElevenPay-Signature header at all.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": null,
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "missing_header"
+      }
+    },
+    {
+      "name": "invalid_empty_header",
+      "description": "An empty header value.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "malformed_header"
+      }
+    },
+    {
+      "name": "invalid_no_timestamp",
+      "description": "A v1 signature without a t= part.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "malformed_header"
+      }
+    },
+    {
+      "name": "invalid_no_v1",
+      "description": "A timestamp without any v1 signature.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "malformed_header"
+      }
+    },
+    {
+      "name": "invalid_non_integer_timestamp",
+      "description": "t= is not an integer number of seconds.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=yesterday,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "malformed_header"
+      }
+    },
+    {
+      "name": "invalid_duplicate_timestamp",
+      "description": "Two t= parts are ambiguous and are refused.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd8a80e14e8485b410bfa1b7f82cb5d3ec",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "malformed_header"
+      }
+    },
+    {
+      "name": "invalid_uppercase_signature",
+      "description": "Eleven Pay sends lowercase hex; anything else is not a signature it produced.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158FA50766E76F085D5E5A30EDAFBD8A80E14E8485B410BFA1B7F82CB5D3EC",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "signature_mismatch"
+      }
+    },
+    {
+      "name": "invalid_truncated_signature",
+      "description": "A signature cut short must not match by prefix.",
+      "secret": "vector-current-secret-public-test-value",
+      "now": 1790000000,
+      "signature_header": "t=1789999990,v1=09158fa50766e76f085d5e5a30edafbd",
+      "body": "{\"created_at\":\"2026-11-02T10:05:00Z\",\"data\":{\"payment\":{\"amount\":\"1500.00\",\"created_at\":\"2026-11-02T10:00:00Z\",\"currency\":\"KZT\",\"merchant_order_id\":\"SHOP-10432\",\"reference\":\"ep1_vectorpaymentreferenceaaaa\",\"status\":\"succeeded\"}},\"id\":\"evt_vectoreventidaaaaaaaaaaaaa\",\"schema_version\":1,\"type\":\"payment.succeeded\"}",
+      "expected": {
+        "valid": false,
+        "reason": "signature_mismatch"
+      }
+    }
+  ]
+}

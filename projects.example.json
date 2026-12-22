@@ -1,0 +1,59 @@
+{
+  "_comment": "TEMPLATE. Non-secret project manifest for several owned websites (see ../FOUR_PROJECT_INTEGRATION.md). Replace every placeholder id with the real one of that project; keep settlement 'unverified' until its legal entity, account label and evidence are recorded. NEVER put an API key, webhook secret, phone number or account number in this file: secrets live in <env_prefix>_API_KEY and <env_prefix>_WEBHOOK_SECRET.",
+  "schema_version": 1,
+  "base_url": "https://pay.eleven.kz/api",
+  "projects": [
+    {
+      "key": "1000bala",
+      "site": "bala.example",
+      "organization_id": "00000000-0000-4000-8000-000000000011",
+      "connection_id": "00000000-0000-4000-8000-000000000021",
+      "settlement": {
+        "status": "unverified"
+      },
+      "reference_prefix": "BALA",
+      "env_prefix": "ELEVENPAY_1000BALA",
+      "webhook_url": "https://bala.example/api/eleven-pay/webhook",
+      "orders_db": "var/1000bala-orders.sqlite3"
+    },
+    {
+      "key": "baikau",
+      "site": "baikau.example",
+      "organization_id": "00000000-0000-4000-8000-000000000012",
+      "connection_id": "00000000-0000-4000-8000-000000000022",
+      "settlement": {
+        "status": "unverified"
+      },
+      "reference_prefix": "BAIKAU",
+      "env_prefix": "ELEVENPAY_BAIKAU",
+      "webhook_url": "https://baikau.example/api/eleven-pay/webhook",
+      "orders_db": "var/baikau-orders.sqlite3"
+    },
+    {
+      "key": "abyroi",
+      "site": "abyroi.example",
+      "organization_id": "00000000-0000-4000-8000-000000000013",
+      "connection_id": "00000000-0000-4000-8000-000000000023",
+      "settlement": {
+        "status": "unverified"
+      },
+      "reference_prefix": "ABYROI",
+      "env_prefix": "ELEVENPAY_ABYROI",
+      "webhook_url": "https://abyroi.example/api/eleven-pay/webhook",
+      "orders_db": "var/abyroi-orders.sqlite3"
+    },
+    {
+      "key": "atamura",
+      "site": "atamura.example",
+      "organization_id": "00000000-0000-4000-8000-000000000014",
+      "connection_id": "00000000-0000-4000-8000-000000000024",
+      "settlement": {
+        "status": "unverified"
+      },
+      "reference_prefix": "ATAMURA",
+      "env_prefix": "ELEVENPAY_ATAMURA",
+      "webhook_url": "https://atamura.example/api/eleven-pay/webhook",
+      "orders_db": "var/atamura-orders.sqlite3"
+    }
+  ]
+}

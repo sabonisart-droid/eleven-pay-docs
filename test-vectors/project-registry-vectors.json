@@ -1,0 +1,1008 @@
+{
+ "_comment": "EP-CASHIER-33. One contract for project_registry.py and project-registry.mjs. Every identifier, secret and legal entity is SYNTHETIC. Each case applies its mutations to base/base_env and must either load (ok, with the expected configuration readiness) or fail with exactly the named error code.",
+ "base": {
+  "schema_version": 1,
+  "base_url": "https://pay.eleven.kz/api",
+  "projects": [
+   {
+    "key": "1000bala",
+    "site": "bala.example",
+    "organization_id": "00000000-0000-4000-8000-000000000011",
+    "connection_id": "00000000-0000-4000-8000-000000000021",
+    "settlement": {
+     "status": "unverified"
+    },
+    "reference_prefix": "BALA",
+    "env_prefix": "ELEVENPAY_1000BALA",
+    "webhook_url": "https://bala.example/api/eleven-pay/webhook",
+    "orders_db": "var/1000bala-orders.sqlite3"
+   },
+   {
+    "key": "baikau",
+    "site": "baikau.example",
+    "organization_id": "00000000-0000-4000-8000-000000000012",
+    "connection_id": "00000000-0000-4000-8000-000000000022",
+    "settlement": {
+     "status": "unverified"
+    },
+    "reference_prefix": "BAIKAU",
+    "env_prefix": "ELEVENPAY_BAIKAU",
+    "webhook_url": "https://baikau.example/api/eleven-pay/webhook",
+    "orders_db": "var/baikau-orders.sqlite3"
+   },
+   {
+    "key": "abyroi",
+    "site": "abyroi.example",
+    "organization_id": "00000000-0000-4000-8000-000000000013",
+    "connection_id": "00000000-0000-4000-8000-000000000023",
+    "settlement": {
+     "status": "unverified"
+    },
+    "reference_prefix": "ABYROI",
+    "env_prefix": "ELEVENPAY_ABYROI",
+    "webhook_url": "https://abyroi.example/api/eleven-pay/webhook",
+    "orders_db": "var/abyroi-orders.sqlite3"
+   },
+   {
+    "key": "atamura",
+    "site": "atamura.example",
+    "organization_id": "00000000-0000-4000-8000-000000000014",
+    "connection_id": "00000000-0000-4000-8000-000000000024",
+    "settlement": {
+     "status": "unverified"
+    },
+    "reference_prefix": "ATAMURA",
+    "env_prefix": "ELEVENPAY_ATAMURA",
+    "webhook_url": "https://atamura.example/api/eleven-pay/webhook",
+    "orders_db": "var/atamura-orders.sqlite3"
+   }
+  ]
+ },
+ "base_env": {
+  "ELEVENPAY_1000BALA_API_KEY": "synthetic-api-key-1000bala",
+  "ELEVENPAY_1000BALA_WEBHOOK_SECRET": "synthetic-webhook-secret-1000bala",
+  "ELEVENPAY_BAIKAU_API_KEY": "synthetic-api-key-baikau",
+  "ELEVENPAY_BAIKAU_WEBHOOK_SECRET": "synthetic-webhook-secret-baikau",
+  "ELEVENPAY_ABYROI_API_KEY": "synthetic-api-key-abyroi",
+  "ELEVENPAY_ABYROI_WEBHOOK_SECRET": "synthetic-webhook-secret-abyroi",
+  "ELEVENPAY_ATAMURA_API_KEY": "synthetic-api-key-atamura",
+  "ELEVENPAY_ATAMURA_WEBHOOK_SECRET": "synthetic-webhook-secret-atamura"
+ },
+ "cases": [
+  {
+   "name": "base: four separate projects, settlements unverified",
+   "mutations": [],
+   "require_credentials": true,
+   "expect": {
+    "ok": true,
+    "readiness": {
+     "1000bala": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     },
+     "baikau": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     },
+     "abyroi": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     },
+     "atamura": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "one project with a verified settlement is configuration-ready, the others are not",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-1",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "ok": true,
+    "readiness": {
+     "1000bala": {
+      "settlement_verified": true,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": true,
+      "reasons": []
+     },
+     "baikau": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "two sites of ONE verified legal merchant may share an organization and a connection",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-1",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-2",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.0.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.organization_id",
+     "value": "00000000-0000-4000-8000-000000000011"
+    },
+    {
+     "op": "set",
+     "path": "projects.1.connection_id",
+     "value": "00000000-0000-4000-8000-000000000021"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "ok": true,
+    "readiness": {
+     "1000bala": {
+      "settlement_verified": true,
+      "credentials_present": true,
+      "shares_resources": true,
+      "configuration_ready": true,
+      "reasons": []
+     },
+     "baikau": {
+      "settlement_verified": true,
+      "credentials_present": true,
+      "shares_resources": true,
+      "configuration_ready": true,
+      "reasons": []
+     },
+     "abyroi": {
+      "settlement_verified": false,
+      "credentials_present": true,
+      "shares_resources": false,
+      "configuration_ready": false,
+      "reasons": [
+       "settlement_unverified"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "name": "the manifest alone validates without any secret",
+   "mutations": [
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_1000BALA_API_KEY"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_1000BALA_WEBHOOK_SECRET"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_BAIKAU_API_KEY"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_BAIKAU_WEBHOOK_SECRET"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_ABYROI_API_KEY"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_ABYROI_WEBHOOK_SECRET"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_ATAMURA_API_KEY"
+    },
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_ATAMURA_WEBHOOK_SECRET"
+    }
+   ],
+   "require_credentials": false,
+   "expect": {
+    "ok": true,
+    "readiness": {}
+   }
+  },
+  {
+   "name": "schema version 2",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "schema_version",
+     "value": 2
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "schema_version_unsupported"
+   }
+  },
+  {
+   "name": "unknown top-level key",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "secrets",
+     "value": {}
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "a top-level comment string is tolerated",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "_comment",
+     "value": "template note"
+    }
+   ],
+   "require_credentials": false,
+   "expect": {
+    "ok": true,
+    "readiness": {}
+   }
+  },
+  {
+   "name": "a non-string comment",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "_comment",
+     "value": {
+      "api_key": "x"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "a secret smuggled into a project",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.api_key",
+     "value": "x"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "a required field missing",
+   "mutations": [
+    {
+     "op": "delete",
+     "path": "projects.0.site"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "no projects",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects",
+     "value": []
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "plain http base url",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "base_url",
+     "value": "http://example.com/api"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "manifest_invalid"
+   }
+  },
+  {
+   "name": "bad project key",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.key",
+     "value": "Bala!"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "project_key_invalid"
+   }
+  },
+  {
+   "name": "duplicate project key",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.key",
+     "value": "1000bala"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "project_key_duplicate"
+   }
+  },
+  {
+   "name": "site is not a bare host",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.site",
+     "value": "http://baikau.example"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "site_invalid"
+   }
+  },
+  {
+   "name": "duplicate site",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.site",
+     "value": "bala.example"
+    },
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "https://bala.example/api/x"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "site_duplicate"
+   }
+  },
+  {
+   "name": "organization id is not a uuid",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.organization_id",
+     "value": "not-a-uuid"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "binding_invalid"
+   }
+  },
+  {
+   "name": "connection id is not lowercase",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.connection_id",
+     "value": "00000000-0000-4000-8000-00000000000A"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "binding_invalid"
+   }
+  },
+  {
+   "name": "shared organization without a binding",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.organization_id",
+     "value": "00000000-0000-4000-8000-000000000011"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "organization_shared"
+   }
+  },
+  {
+   "name": "shared connection (a shared Cashier session) without a binding",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.connection_id",
+     "value": "00000000-0000-4000-8000-000000000021"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "connection_shared"
+   }
+  },
+  {
+   "name": "shared organization with unverified settlements",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.organization_id",
+     "value": "00000000-0000-4000-8000-000000000011"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "organization_shared"
+   }
+  },
+  {
+   "name": "shared settlement account without a binding",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-main",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-main",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "settlement_account_shared"
+   }
+  },
+  {
+   "name": "shared account across different legal entities",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-main",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-b",
+      "settlement_account_ref": "acct-main",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.0.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "settlement_account_shared"
+   }
+  },
+  {
+   "name": "a shared group with a single member",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "shared_binding_invalid"
+   }
+  },
+  {
+   "name": "a shared group naming two merchants",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-a",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    },
+    {
+     "op": "set",
+     "path": "projects.1.shared_binding",
+     "value": {
+      "group": "g1",
+      "legal_merchant_ref": "merchant-b",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-002"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "shared_binding_invalid"
+   }
+  },
+  {
+   "name": "verified settlement without evidence",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-1",
+      "verified_on": "2026-11-02"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "settlement_invalid"
+   }
+  },
+  {
+   "name": "unknown settlement status",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "maybe"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "settlement_invalid"
+   }
+  },
+  {
+   "name": "impossible verification date",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "acct-1",
+      "verified_on": "2026-13-40",
+      "evidence_ref": "evidence-001"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "settlement_invalid"
+   }
+  },
+  {
+   "name": "an IBAN as the settlement account",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "KZ86125KZT5004100100",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "raw_account_number"
+   }
+  },
+  {
+   "name": "a long digit string (grouped with spaces) as the settlement account",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.settlement",
+     "value": {
+      "status": "verified",
+      "legal_entity_ref": "entity-a",
+      "settlement_account_ref": "1234 5678 9012 3456",
+      "verified_on": "2026-11-02",
+      "evidence_ref": "evidence-001"
+     }
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "raw_account_number"
+   }
+  },
+  {
+   "name": "lowercase reference prefix",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.reference_prefix",
+     "value": "bala"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "reference_prefix_invalid"
+   }
+  },
+  {
+   "name": "duplicate reference prefix",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.reference_prefix",
+     "value": "BALA"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "reference_prefix_duplicate"
+   }
+  },
+  {
+   "name": "reserved env prefix",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.env_prefix",
+     "value": "ELEVENPAY"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "env_prefix_invalid"
+   }
+  },
+  {
+   "name": "lowercase env prefix",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.0.env_prefix",
+     "value": "eleven_bala"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "env_prefix_invalid"
+   }
+  },
+  {
+   "name": "duplicate env prefix",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.env_prefix",
+     "value": "ELEVENPAY_1000BALA"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "env_prefix_duplicate"
+   }
+  },
+  {
+   "name": "http webhook url",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "http://baikau.example/hook"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "webhook_url_invalid"
+   }
+  },
+  {
+   "name": "webhook url on another host",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "https://evil.example/hook"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "webhook_url_invalid"
+   }
+  },
+  {
+   "name": "webhook url with a port",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "https://baikau.example:8443/hook"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "webhook_url_invalid"
+   }
+  },
+  {
+   "name": "webhook url with a query",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "https://baikau.example/hook?x=1"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "webhook_url_invalid"
+   }
+  },
+  {
+   "name": "duplicate webhook url",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.site",
+     "value": "sub.bala.example"
+    },
+    {
+     "op": "set",
+     "path": "projects.0.webhook_url",
+     "value": "https://sub.bala.example/hook"
+    },
+    {
+     "op": "set",
+     "path": "projects.1.webhook_url",
+     "value": "https://sub.bala.example/hook"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "webhook_url_duplicate"
+   }
+  },
+  {
+   "name": "two projects on one order database",
+   "mutations": [
+    {
+     "op": "set",
+     "path": "projects.1.orders_db",
+     "value": "var/./1000bala-orders.sqlite3"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "orders_db_duplicate"
+   }
+  },
+  {
+   "name": "a missing API key",
+   "mutations": [
+    {
+     "op": "env_delete",
+     "name": "ELEVENPAY_ABYROI_API_KEY"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "credential_missing"
+   }
+  },
+  {
+   "name": "an empty webhook secret",
+   "mutations": [
+    {
+     "op": "env_set",
+     "name": "ELEVENPAY_ATAMURA_WEBHOOK_SECRET",
+     "value": ""
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "credential_missing"
+   }
+  },
+  {
+   "name": "one API key for two projects",
+   "mutations": [
+    {
+     "op": "env_set",
+     "name": "ELEVENPAY_BAIKAU_API_KEY",
+     "value": "synthetic-api-key-1000bala"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "credential_shared"
+   }
+  },
+  {
+   "name": "a webhook secret equal to another project's secret",
+   "mutations": [
+    {
+     "op": "env_set",
+     "name": "ELEVENPAY_BAIKAU_WEBHOOK_SECRET",
+     "value": "synthetic-webhook-secret-1000bala"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "credential_shared"
+   }
+  },
+  {
+   "name": "a webhook secret equal to its own API key",
+   "mutations": [
+    {
+     "op": "env_set",
+     "name": "ELEVENPAY_BAIKAU_WEBHOOK_SECRET",
+     "value": "synthetic-api-key-baikau"
+    }
+   ],
+   "require_credentials": true,
+   "expect": {
+    "error": "credential_shared"
+   }
+  }
+ ]
+}
